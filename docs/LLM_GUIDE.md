@@ -14,11 +14,11 @@ A browser port of the 1999 CD-ROM *Maisy's Playhouse* made by **statically recom
 | `original-game-decompiled/` | Phase 1: full static analysis (own README, LLM_GUIDE, COVERAGE_REPORT). `original/disc/` is the extracted disc and is the port's input | analysis only; never the inputs |
 | `reference/scummvm/` | Sparse checkout of ScummVM's mTropolis engine (GPL), used only as format documentation by the data dumper. No code from it is in the port | no |
 | `tools/recomp/` | The recompiler (maintained source, Python) | yes |
-| `source/host/` | Host layer shared by browser and Node: `machine.js`, `runtime.js`, `kernel32.js`, `user32.js`, `gdi32.js`, `winmm.js`, `vfs.js` | yes |
+| `source/host/` | Host layer shared by browser and Node: `machine.js`, `runtime.js`, `kernel32.js`, `user32.js`, `gdi32.js`, `winmm.js`, `eh.js`, `vfs.js` | yes |
 | `source/web/` | Browser side: `worker.js` (game thread), `main.js` (page), `style.css` | yes |
 | `public/` | `index.html`, `coi-sw.js`, and **generated** `game/maisy.wasm`, `maisy.meta.json`, `maisy.codemap.bin` | html/sw yes; `game/` is build output |
 | `dist/` | **Generated** site (`tools/build.mjs`) | no |
-| `tools/` | `run-headless.mjs`, `browser-check.mjs`, `serve.mjs`, `build.mjs`, deploy scripts; `tools/out/` is scratch output | yes |
+| `tools/` | `run-headless.mjs`, `browser-check.mjs`, `play-all.sh`, `serve.mjs`, `build.mjs`, deploy scripts; `tools/out/` is scratch output (ignored by git, safe to delete); screenshots worth keeping go to `docs/evidence/validation/` | yes |
 | `docs/` | This guide, `recompiler.md`, `original-behavior.md`, `feature-parity.md`, `validation.md`, `intentional-differences.md`, `hosting.md`, the original request and feasibility notes | yes |
 
 ## Original modules and their roles
@@ -47,7 +47,7 @@ page (main.js)                               worker (worker.js)
 
 - The worker calls the original entry point once and stays inside it. The original message loop runs as is; `GetMessageA`, `Sleep` and idle `PeekMessageA` block with `Atomics.wait`. That needs SharedArrayBuffer, hence cross-origin isolation (headers or `coi-sw.js`).
 - Each import is a host thunk bound by name with `m.api('DLL!Name', nargs, fn)`. **`nargs` must be the real stdcall argument count**: a wrong count corrupts the stack silently. `wsprintfA` is cdecl and bound raw.
-- An unbound import throws "Host function not implemented" when called. All 486 imports are currently bound; some to honest "not available" answers (see `docs/recompiler.md`).
+- An unbound import throws "Host function not implemented" when called. All 486 imports are currently bound, some to honest "not available" answers (see `docs/recompiler.md`). The other 87 thunks are the C++ exception guards (`hook!eh_…`, `eh.js`).
 - The display is deliberately a 640×480 **8-bit palette device**. `gdi32.js` implements logical/system palette realization; the screen surface stores palette indices.
 - Windows have no non-client area, except a 1-pixel border on MDI children (`user32.js`, `inset`). See `docs/intentional-differences.md` before touching window geometry.
 
@@ -65,6 +65,7 @@ Never hand-edit `public/game/*` or `dist/*`. After changing `tools/recomp/*`: `n
 
 ## Likely next problems
 
-- A scene that needs something unimplemented will stop with a clear message in the page's start card (`window.__crash`) and in the worker log (`?log=1`). Candidates: C++ exceptions, player dialogs, a thread, an unusual GDI call path (pattern brushes, `StretchBlt`, palette animation), the Bitmap plug-in's print path.
+- A scene that needs something unimplemented will stop with a clear message in the page's start card (`window.__crash`) and in the worker log (`?log=1`). C++ exceptions, the player's dialogs and printing are handled (second pass, `PLAN.md`). Remaining candidates: a structured (non-C++) exception, a thread, an edit/list control inside a dialog, an unusual GDI call path (pattern brushes, `StretchBlt`, palette animation).
 - Text: fonts are approximations; if a text element matters, compare with the authored font in `authored-content/structure/`.
 - Audio/animation sync has not been judged by a person.
+- To look for stops across the whole title: `tools/play-all.sh 420 7` (about 15 s wall time, 24 runs in parallel; results in `tools/out/play/`).

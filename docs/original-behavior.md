@@ -58,8 +58,9 @@ From the authored data unless marked observed. Scene names are the authors'.
 - Level routing: activity load scenes send `Go` to `childmod[gameLevel + 1]`; `gameLevel` starts at 1 unless restored.
 - Messy Room, level 1, playroom (`MES Messy Room LV1 PR Scene`), **observed**: an introduction animation with Maisy and friends, then the room with six toys, a toy box, a shelf and a hamper; clicks are ignored until the introduction's narration has finished (a click 37 s after entry had no effect, one at 45 s did); clicking the horse removes it, clicking the guitar moves it onto the shelf. The House button returns to the Foyer.
 - Quit: Panda → quit → yes → Credits scene (sends `Save Game`) → Exit scene → `Close Project`. **Observed**: `MAISY1.SAV` (50 bytes) is written in the install folder at that moment, the credits run about 22 s, and the player process exits with code 0.
-- Save data: the project variable `gameLevel` only (authored). The file read at start and written at quit is `MAISY1.SAV` in the player's folder (**observed**). Whether a restored level is applied correctly on the next start was not checked.
-- Printing: `hlCaptureBitmap` + `hlPrintBitmap` (Bitmap.r32) on the author message `Print` in the Gingerbread and Coloring scenes (authored). Not exercised.
+- Save data: the project variable `gameLevel` only (authored). The file read at start and written at quit is `MAISY1.SAV` in the player's folder (**observed**). **Observed** (second pass): after choosing level 3 and quitting, the next start opens Messy Room at level 3 without a level being chosen.
+- Printing: `hlCaptureBitmap` + `hlPrintBitmap` (Bitmap.r32) on the author message `Print` in the Gingerbread and Coloring scenes (authored). **Observed**: the plug-in first asks `PrintDlgA` for the default printer (flags 0x500, `PD_RETURNDEFAULT | PD_RETURNDC`) and needs its DEVMODE, then sets the orientation with `ResetDCA` (Bitmap.r32 0x10004550, 0x100045F0, 0x10004120), and draws the captured picture with `StretchDIBits`, centred on the page (`docs/evidence/validation/print-*.png`).
+- Missing disc: with no CD-ROM drive the player shows its own dialog "Please insert the disk : 'Maisy_CD'" (OK / Quit); with the drive present but `data2.mxx` absent it shows "The segment file named 'D:\\data2.mxx' could not be found. The project will be closed." and exits. **Observed**.
 
 ## Timing
 
@@ -72,4 +73,4 @@ From the authored data unless marked observed. Scene names are the authors'.
 - Behaviour on real Windows 95 for anything above marked "observed".
 - Exact palette-transition and scene-transition appearance (two RandomDissolve transitions in the intro).
 - The Bitmap plug-in's capture rectangle and print layout.
-- Whether any path raises a C++ exception or uses a dialog (`CreateDialogIndirectParamA`) in normal play.
+- Whether any path raises a C++ exception in normal play. None did in the second pass's 48 runs; MFC throws only in its `AfxThrow…` helpers (9 call sites).

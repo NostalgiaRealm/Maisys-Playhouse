@@ -1,17 +1,19 @@
 # Plan and status
 
-Updated 2026-11-11.
+Updated 2026-12-04.
 
 ## Done
 
 1. **Decompilation phase** (`original-game-decompiled/`): 17 unique code-bearing files inventoried; all analysed with Ghidra (15,140 real functions, 15,138 with pseudocode, 2 heuristic fragments assembly-only and explained); `data.mfx` and `data2.mxx` parsed byte for byte (32,925 objects, 4,507 Miniscript programs disassembled, all media extracted); README, LLM_GUIDE, COVERAGE_REPORT written. Completed before any port work.
-2. **Recompiler** (`tools/recomp/`): A2's recompiler adapted to seven modules in one relocated address space; 9,850 of 9,938 functions lifted, the rest unreachable CRT math internals.
-3. **Host layer** (`source/host/`): KERNEL32, USER32 (windows, MDI, hooks, messages, input), GDI32 (8-bit palette display, DIB blits, regions, text), WINMM (waveOut, mmio), profile/registry, virtual drives with range reads. All 486 imports bound.
+2. **Recompiler** (`tools/recomp/`): A2's recompiler adapted to seven modules in one relocated address space; 9,943 of 10,031 functions lifted (the count includes the C++ exception funclets and continuation entries added in the second pass); the 88 others are unreachable CRT math internals.
+3. **Host layer** (`source/host/`): KERNEL32, USER32 (windows, MDI, hooks, messages, input), GDI32 (8-bit palette display, DIB blits, regions, text), WINMM (waveOut, mmio), profile/registry, virtual drives with range reads, C++ exception unwinding (`eh.js`). All 486 imports bound, plus 87 exception guards.
 4. **Viability proof**, in the Messy Room activity: original data loaded through the recompiled player, plug-ins initialised, scene shown, real clicks processed by original logic, PCM sound produced, worker yields and resumes in Chromium.
 5. **Browser page** (`source/web/`): worker game thread, canvas presenter, pointer/touch/keyboard/controller input, Web Audio, settings (resolution, render scale, smoothing, volume, hover mode), pause on hidden tab, persistence, print hand-off, service-worker isolation fallback.
 6. **Documentation**: this file, README, `docs/*`.
 7. **Source published** (2026-11-11, commit `57b2f13`): <https://github.com/NostalgiaRealm/Maisys-Playhouse> and <https://gitlab.com/Nostalgia_Realm/Maisys-Playhouse>, both public, same commit verified on each host. `data2.mxx` is stored in three pieces (`large-files/`).
 8. **Website published** (2026-11-11): <https://games.nostalgiarealm.com/maisysplayhouse/>, verified live (`docs/hosting.md`). Updates: `tools/deploy-website.sh`.
+9. **Second pass published** (2026-11-11, commit `b1a51c5`): pushed to both hosts and deployed; Coloring and its print hand-off checked on the live site.
+10. **Housekeeping** (2026-12-04): the 900 MB of scratch runs in `tools/out/` deleted; the screenshots the docs cite kept in `docs/evidence/validation/`.
 
 ## Dropped by the owner
 

@@ -38,7 +38,7 @@ tools/deploy-website.sh --dry-run
 tools/deploy-website.sh
 ```
 
-It builds `dist/`, mirrors it with rsync (about 300 MB the first time) and compares the live `index.html`, `src/web/main.js`, `game/maisy.wasm` and `data/data.mfx` with the build, then checks that a range request on `data2.mxx` answers 206.
+It builds `dist/`, mirrors it with rsync (about 300 MB the first time) and checks the result: `index.html` on the server against the build (Nginx adds the site's Open Graph/Twitter share tags to the served page, so the served copy differs by design), `src/web/main.js`, `game/maisy.wasm` and `data/data.mfx` as served, and a range request on `data2.mxx` (206).
 
 ## Status
 

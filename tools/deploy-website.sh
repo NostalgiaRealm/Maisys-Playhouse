@@ -47,7 +47,15 @@ rsync -azL --checksum --no-owner --no-group --delete-delay --delay-updates --chm
 if [ -n "$dry" ] || [ -z "$url" ]; then exit 0; fi
 echo "== Checking $url"
 failed=
-for file in index.html src/web/main.js game/maisy.wasm data/data.mfx; do
+# index.html: Nginx adds the site's share tags (Open Graph/Twitter) to the served page, so compare the
+# file on the server and only check that the served page is ours.
+want=$(sha256sum < dist/index.html | cut -d' ' -f1)
+onserver=$(ssh -o BatchMode=yes "$host" "sha256sum '$dest/index.html'" | cut -d' ' -f1) || onserver=unreachable
+if [ "$onserver" = "$want" ]; then echo "   index.html: server copy matches"
+else echo "   Warning: index.html on the server differs from the upload ($onserver)" >&2; failed=1; fi
+if curl -fsSL --max-time 60 -H 'Cache-Control: no-cache' "${url%/}/" | grep -q 'src/web/main.js'; then echo "   index.html: served page loads the game"
+else echo "   Warning: the served page does not load src/web/main.js" >&2; failed=1; fi
+for file in src/web/main.js game/maisy.wasm data/data.mfx; do
   want=$(sha256sum < "dist/$file" | cut -d' ' -f1)
   live=$(curl -fsSL --max-time 180 -H 'Cache-Control: no-cache' "${url%/}/$file" | sha256sum | cut -d' ' -f1) || live=unreachable
   if [ "$live" = "$want" ]; then echo "   $file: live copy matches"

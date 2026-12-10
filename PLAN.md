@@ -1,6 +1,6 @@
 # Plan and status
 
-Updated 2026-12-04.
+Updated 2026-12-10.
 
 ## Done
 
@@ -14,6 +14,7 @@ Updated 2026-12-04.
 8. **Website published** (2026-11-11): <https://games.nostalgiarealm.com/maisysplayhouse/>, verified live (`docs/hosting.md`). Updates: `tools/deploy-website.sh`.
 9. **Second pass published** (2026-11-11, commit `b1a51c5`): pushed to both hosts and deployed; Coloring and its print hand-off checked on the live site.
 10. **Housekeeping** (2026-12-04): the 900 MB of scratch runs in `tools/out/` deleted; the screenshots the docs cite kept in `docs/evidence/validation/`.
+11. **Memory check** (2026-12-10): 3 h and 12 h soak tours through every activity; heap use stays under 11 MB of 168 MB; one host-side leak (a default bitmap per memory DC) fixed. `docs/validation.md`, Memory.
 
 ## Dropped by the owner
 

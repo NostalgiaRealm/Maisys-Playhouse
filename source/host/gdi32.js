@@ -184,11 +184,10 @@ export function installGdi32(m, host) {
   };
   host.clipRects = clipRects;
 
-  m.api(G + 'CreateCompatibleDC', 1, () => {
-    // A memory DC starts with a 1x1 monochrome bitmap selected.
-    const s = { kind: 'ddb', w: 1, h: 1, bpp: 1, stride: 4, data: new Uint8Array(4), topDown: true, colors: null, cver: 1 };
-    return newDC(s, { mem: true });
-  });
+  // A memory DC starts with the stock 1x1 monochrome bitmap selected (DEFAULT_BITMAP): one shared
+  // object, as on Windows. A new one per DC was never freed and piled up (about 130 per hour of play).
+  const defaultBitmap = newObj({ type: 'bitmap', stock: true, s: { kind: 'ddb', w: 1, h: 1, bpp: 1, stride: 4, data: new Uint8Array(4), topDown: true, colors: null, cver: 1 } });
+  m.api(G + 'CreateCompatibleDC', 1, () => newDC(objs.get(defaultBitmap).s, { mem: true, bitmap: defaultBitmap }));
   m.api(G + 'DeleteDC', 1, (h) => { objs.delete(h); return 1; });
   m.api(G + 'SaveDC', 1, (h) => {
     const dc = DC(h);
@@ -403,7 +402,7 @@ export function installGdi32(m, host) {
       case 'font': old = dc.font; dc.font = h; break;
       case 'bitmap':
         if (!dc.mem) return 0;
-        old = dc.bitmap || (dc.defBitmap || (dc.defBitmap = newObj({ type: 'bitmap', s: dc.surface, stock: true })));
+        old = dc.bitmap || defaultBitmap;
         dc.bitmap = h; dc.surface = o.s; dc.visX = 0; dc.visY = 0; dc.visW = o.s.w; dc.visH = o.s.h;
         break;
       case 'region': dc.clip = o.rects.map((r) => r.slice()); return o.rects.length > 1 ? 3 : o.rects.length ? 2 : 1;

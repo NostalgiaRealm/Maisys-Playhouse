@@ -51,6 +51,26 @@ Asked for after the first release: play through every activity and fix what brea
 
 Random play does not prove an activity can be finished or that its feedback is right; it shows that nothing stops. What was seen to completion is listed in `PLAN.md`.
 
+## Memory over long play (2026-12-10)
+
+Question: is the game's heap big enough to play the whole title, and does anything fill up over time?
+
+The recompiled program has one fixed 192 MiB linear memory; its heap (all `HeapAlloc`, `GlobalAlloc`, `LocalAlloc`, `VirtualAlloc`) is the 168 MiB from 0x1800000 up. Measured with `python3 tools/soak-tour.py <hours> tour.json` and `node tools/run-headless.mjs --quiet --fresh x --seconds … --script tour.json --stats 3600`: every activity in turn, 100-180 s of random clicks and drags in each, back to the Foyer with the House button, the level changing after each round of seven.
+
+| | 3 h tour (before the fix) | 12 h tour (after the fix) |
+|---|---|---|
+| Heap in use | 6.3-8.8 MB | 6.8-10.9 MB |
+| Heap top (high-water mark of the allocator) | 10.7 → 14.1 MB | 12.7 → 16.0 MB |
+| Headroom left of 168 MB | 149.9 MB | 148.0 MB |
+| `VirtualAlloc` pages | 4 MB, from start-up, constant | same |
+| Open file/event handles | 0 | 0 |
+| GDI objects held by the host | 65 → 432, growing | 37, constant |
+
+- **Enough memory**: yes, by a wide margin. The title never has more than about 11 MB allocated.
+- **Heap growth**: the allocator's top creeps up as free blocks of one size cannot serve another: +2.2 MB in the first 6 hours, +1.1 MB in the next 6, so slowing down. At that rate the headroom lasts several hundred hours of continuous play.
+- **Fixed leak**: every off-screen drawing context (`CreateCompatibleDC`) got its own 1×1 default bitmap object in the host that was never freed, about 130 an hour. It held JavaScript memory, not game heap, so it would only have mattered after very long sessions. Memory DCs now share one stock default bitmap, as on Windows (`source/host/gdi32.js`).
+- Not measured: the page's own JavaScript memory in a long browser session. Its caches are bounded by design (data2.mxx block cache 16 MB, cursor images per cursor, audio buffers released when played).
+
 ## Performance
 
 **Not measured.** The request asked for at least 30 FPS at 800×360 CSS px, DPR 2, 8× CPU throttle, with a baseline and optimisation runs. On 2026-11-11 the owner cancelled that step during the work ("Do NOT measure and optimize to 30 FPS target, it won't need optimization"). So there is no baseline, no before/after figure and no claim that the target is met.

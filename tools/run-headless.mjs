@@ -77,8 +77,12 @@ const saveShot = (label) => {
   console.log(`[shot] ${f} at ${vt.toFixed(0)} ms, ${used} distinct indices, presents=${presents}`);
 };
 class Stop extends Error {}
+// --stats seconds: one line of memory figures per interval of virtual time (heap, pages, handles, GDI objects, windows)
+const statsEvery = Number(opt('stats', 0)) * 1000;
+let nextStats = statsEvery, statsHook = null;
 const advance = (ms) => {
   vt += ms;
+  if (statsEvery && statsHook && vt >= nextStats) { nextStats += statsEvery; statsHook(); }
   while (nextShot < shots.length && vt >= shots[nextShot] * 1000) { saveShot(String(shots[nextShot]).replace('.', '_')); nextShot++; }
   if (vt >= seconds * 1000) throw new Stop();
 };
@@ -125,7 +129,7 @@ const platform = {
   },
   audio: {
     open: (h, fmt) => { audioFmt = fmt; },
-    submit: (h, pcm) => { stats.audioBytes += pcm.length; stats.audioSubmits++; audioChunks.push(Buffer.from(pcm)); },
+    submit: (h, pcm) => { stats.audioBytes += pcm.length; stats.audioSubmits++; if (stats.audioBytes <= 64 << 20) audioChunks.push(Buffer.from(pcm)); },   // audio.wav keeps the first 64 MB (~50 min)
     reset: () => {}, close: () => {}, setVolume: () => {},
   },
   text,
@@ -185,6 +189,18 @@ host.traceAudio = trace.has('audio');
 host.tracePalette = trace.has('palette');
 if (trace.has('api')) m.traceApi = (id) => console.log(`  api ${m.thunkNames[id]}`);
 if (host.unbound.length) console.log('unbound imports: ' + host.unbound.join(' '));
+if (statsEvery) {
+  statsHook = () => {
+    const h = host.heap;
+    const smallFree = [...h.small.entries()].reduce((a, [n, l]) => a + n * l.length, 0);
+    const largeFree = h.large.reduce((a, b) => a + b[1], 0);
+    const kinds = {};
+    for (const o of host.gdi.values()) kinds[o.type] = (kinds[o.type] || 0) + 1;
+    const MB = (x) => (x / 1048576).toFixed(2);
+    const bm = [...host.gdi.values()].filter((o) => o.type === "bitmap"); const bmKinds = {}; for (const o of bm) { const k = (o.stock ? "stock-" : "") + o.s.kind + "-" + o.s.w + "x" + o.s.h + "x" + o.s.bpp; bmKinds[k] = (bmKinds[k] || 0) + 1; } if (process.env.BMDETAIL) console.log("[bitmaps] " + JSON.stringify(bmKinds));   // BMDETAIL=1: bitmaps by kind and size
+    console.log(`[stats] t=${(vt / 1000).toFixed(0)}s inUse=${MB(h.bytesInUse)}MB top=${MB(h.bump - m.layout.HEAP_BASE)}MB highWater=${MB(h.highWater - m.layout.HEAP_BASE)}MB smallFree=${MB(smallFree)}MB largeFree=${MB(largeFree)}MB(${h.large.length}) pages=${MB(h.limit - h.pageBump)}MB headroom=${MB(h.pageBump - h.bump)}MB handles=${host.handles.size} gdi=${host.gdi.size} ${JSON.stringify(kinds)} windows=${host.windows.size} jsHeap=${MB(process.memoryUsage().heapUsed)}MB`);
+  };
+}
 m.onTrace = (addr, esp, eax, ecx, edx) => console.log(`  trace ${addr.toString(16)} esp=${esp.toString(16)} eax=${eax.toString(16)} ecx=${ecx.toString(16)} edx=${edx.toString(16)} ret=${m.u32[esp >> 2].toString(16)} args=${[1, 2, 3, 4].map((k) => m.u32[(esp + k * 4) >> 2].toString(16)).join(',')}`);
 const apiCounts = new Map();
 if (trace.has('count')) m.traceApi = (id) => apiCounts.set(m.thunkNames[id], (apiCounts.get(m.thunkNames[id]) || 0) + 1);

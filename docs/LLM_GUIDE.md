@@ -68,4 +68,5 @@ Never hand-edit `public/game/*` or `dist/*`. After changing `tools/recomp/*`: `n
 - A scene that needs something unimplemented will stop with a clear message in the page's start card (`window.__crash`) and in the worker log (`?log=1`). C++ exceptions, the player's dialogs and printing are handled (second pass, `PLAN.md`). Remaining candidates: a structured (non-C++) exception, a thread, an edit/list control inside a dialog, an unusual GDI call path (pattern brushes, `StretchBlt`, palette animation).
 - Text: fonts are approximations; if a text element matters, compare with the authored font in `authored-content/structure/`.
 - Audio/animation sync has not been judged by a person.
+- Memory over time: `python3 tools/soak-tour.py 3 tour.json` then `node tools/run-headless.mjs --quiet --fresh x --seconds 10800 --script tour.json --stats 600` prints heap, handle and GDI-object counts per interval (`docs/validation.md`, Memory).
 - To look for stops across the whole title: `tools/play-all.sh 420 7` (about 15 s wall time, 24 runs in parallel; results in `tools/out/play/`).

@@ -1,5 +1,7 @@
 # Maisy's Playhouse (1999) in the browser
 
+**Full functional parity testing against the original has not been run.** This port is not 100% checked. Earlier checks covered parts of the game only. See [what was checked](docs/validation.md) and [the feature status](docs/feature-parity.md).
+
 The original Windows program of the 1999 CD-ROM, recompiled from x86 machine code to WebAssembly, running the original game data unmodified.
 
 - Runtime approach: **static x86-to-Wasm recompilation of the original mTropolis 2.0 player `Maisy.exe` and its six plug-ins** (`docs/recompiler.md`). No interpreter fallback, no hand-made activities.

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Maisy's Playhouse",
+  "system": "PC (Windows)",
+  "type": "recomp",
+  "original": {
+    "region": "USA",
+    "sha1": "260e97eb09bf36fd5fe6f9b4c3d9d218699eeb78",
+    "files": [
+      { "name": "data.mfx", "sha1": "dc0fc7348ca92b12ebf968ebddef69e50406140b" },
+      { "name": "data2.mxx", "sha1": "02aa74a15e267e5bbd9913e3fec2eb3946243f69" },
+      { "name": "BASIC.X32", "sha1": "42f39cf077f1dee5d6a3f495531e12f8b9c46b89" },
+      { "name": "EXTRAS.R32", "sha1": "fe60e839a9157144e507b5979cd4afb3b5e32e8d" },
+      { "name": "EXPRMNTL.R32", "sha1": "c7554e655ecccc84b969bdf84a6446a8b3a5c502" },
+      { "name": "NETWORK.R32", "sha1": "e4a1ddaf49930d6dbefbac90eb4b90f79d5ac152" },
+      { "name": "Bitmap.r32", "sha1": "2133dd1828092de8949e20a8fce8f76c975d1508" },
+      { "name": "CURSORS.C32", "sha1": "b20c3f60e30a3c6eb2b455f0559cbd7ee483b4d6" }
+    ]
+  },
+  "project": "Maisy's Playhouse (1999) in the browser",
+  "status": "released",
+  "targets": ["Browser"],
+  "approach": "The stock mTropolis 2.0 player Maisy.exe and its six plug-ins statically recompiled from x86 to WebAssembly at build time into one module; a JavaScript Win32 host runs the original title data unmodified, with no interpreter fallback and no rewritten activities",
+  "maintainers": [{ "name": "NostalgiaRealm", "link": "https://github.com/NostalgiaRealm" }],
+  "mirrors": ["https://gitlab.com/Nostalgia_Realm/Maisys-Playhouse"],
+  "notes": "The English Windows CD-ROM of 1999 (Sound Source Interactive and Simon & Schuster Interactive). sha1 is that of Maisy.exe, the player the recompiler is bound to; files lists the two title data files and the six plug-ins (the plug-ins are bound by SHA-256 too). All seven activities at all three levels and the three rooms have run with scripted random input without a stop; printing, save and restore and quitting through the credits work. Not yet verified: every activity played to its reward by hand, audio by ear, real phones, browsers other than Chromium, and a side-by-side comparison with the original on Windows. The repository also holds a decompilation of the player and plug-ins (Ghidra output, not rebuildable source) and a dump of the mTropolis title data."
+}

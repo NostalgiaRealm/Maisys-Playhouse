@@ -1,6 +1,6 @@
 # Maisy's Playhouse (1999) in the browser
 
-**Full functional parity testing against the original has not been run.** This port is not 100% checked. Earlier checks covered parts of the game only. See [what was checked](docs/validation.md) and [the feature status](docs/feature-parity.md).
+Tested: the intro, the house and the Messy Room with clicks and sound, and quitting through the credits with a save; every other activity, level and room was entered with scripted random input. Nothing was compared against the original running on Windows, and not every activity was played to the end. See [what was checked](docs/validation.md) and [the feature status](docs/feature-parity.md).
 
 The original Windows program of the 1999 CD-ROM, recompiled from x86 machine code to WebAssembly, running the original game data unmodified.
 

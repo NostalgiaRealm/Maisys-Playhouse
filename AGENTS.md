@@ -8,9 +8,21 @@ Fix every bug you find in the port, including defects inherited from the origina
 
 Record every difference you find between the original and the port in the parity report, even outside planned tests. Describe both behaviors, the affected edition and platform, the player impact and the reason if known. Include intentional changes, additions, omissions, fixes to original bugs and unresolved discrepancies. Link existing evidence, flag uncertain comparisons and update the status after fixes and retests. For each bug, include reproduction steps, the intended outcome and the verified fix. Add a regression check and replay the failing path through the next milestone, including save and reload where applicable. Verify that play can continue. Keep unresolved defects open even when the original has the same problem.
 
+### Testing scope
+
+[The shared testing rule](/home/rick/Documents/Work/Ports/preferences/functional-parity.md) (Rick, 2026-12-20) sets the scope and overrides older parity requirements, including `docs/request.txt`. Full functional parity testing is no longer required or offered by default. Run it only when Rick asks.
+
+* **Shared layers:** the headless trace and browser check under [Check a change](#check-a-change), covering loading, range reads, drawing, sound, input and saves.
+* **Played through:** from a fresh profile with real clicks, the intro, a walk through the house and the Messy Room to completion, then quit through the credits, relaunch and confirm `MAISY1.SAV` and settings.
+* **Smoke-loaded:** each other activity, level and room opens, renders, plays sound and takes input.
+* **Configurations:** Playwright Chromium, Firefox and WebKit; Android Chrome with touch, both orientations and resize; fullscreen and resize; each desktop package, if offered, to a visible first screen (Windows in a fresh Wine prefix).
+* **Website releases:** the upgrade below and the request-limit test. Heap headroom and the slow Android CPU check on the Messy Room.
+
+Record differences you notice in [feature parity](docs/feature-parity.md) or [original behavior](docs/original-behavior.md). Untested rows are not open work. README and release notes state plainly what was tested and never claim full parity.
+
 ### Website upgrades for returning players and open tabs
 
-Before publication, rehearse upgrades from every supported previous release on the same HTTPS origin and release URLs. Simulate an update locally for a first release. Use separate disposable persistent browser profiles with real HTTP and disk caching. Protect real saves. Test three paths on staging and again across the authorized live switch. Prepare the returning profiles and open tabs before switching. Keep local-only tasks on staging.
+Before publication, rehearse the upgrade from the previous release on the same HTTPS origin and release URLs. Simulate an update locally for a first release. Use separate disposable persistent browser profiles with real HTTP and disk caching. Protect real saves. Test three paths on staging and again across the authorized live switch. Prepare the returning profiles and open tabs before switching. Keep local-only tasks on staging.
 
 1. Launch the new build in a clean profile as a control.
 2. Play the old build, create a guest where supported, change settings, earn progress and save. Partially cache media through gameplay. Close the browser before the switch and reopen the same profile and URL afterwards.

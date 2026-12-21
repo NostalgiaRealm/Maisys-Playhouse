@@ -1,6 +1,6 @@
 # Plan and status
 
-Updated 2026-12-10.
+Updated 2026-12-21.
 
 ## Done
 
@@ -14,11 +14,12 @@ Updated 2026-12-10.
 8. **Website published** (2026-11-11): <https://games.nostalgiarealm.com/maisysplayhouse/>, verified live (`docs/hosting.md`). Updates: `tools/deploy-website.sh`.
 9. **Second pass published** (2026-11-11, commit `b1a51c5`): pushed to both hosts and deployed; Coloring and its print hand-off checked on the live site.
 10. **Housekeeping** (2026-12-04): the 900 MB of scratch runs in `tools/out/` deleted; the screenshots the docs cite kept in `docs/evidence/validation/`.
+12. **Release 1.0.0** (2026-12-21): desktop apps (Electron) for Windows, Linux and macOS; packed data (download about 58 % smaller); one download gate for request limits; versioned website layout for updates; 44 px toolbar; Settings pauses. Tested to the shared testing scope: [docs/functional-parity.md](docs/functional-parity.md); notes: [docs/releases/1.0.0.md](docs/releases/1.0.0.md).
 11. **Memory check** (2026-12-10): 3 h and 12 h soak tours through every activity; heap use stays under 11 MB of 168 MB; one host-side leak (a default bitmap per memory DC) fixed. `docs/validation.md`, Memory.
 
 ## Dropped by the owner
 
-- Measuring and optimising to 30 FPS under mobile emulation (cancelled 2026-11-11: "it won't need optimization"). No performance figures exist.
+- Optimising to 30 FPS under mobile emulation (cancelled 2026-11-11: "it won't need optimization"). The slow-CPU measurement itself is part of the 2026-12-20 testing scope again; results in `docs/functional-parity.md`.
 
 ## Second pass (2026-11-11): parity gaps and play-through
 
@@ -31,7 +32,7 @@ Updated 2026-12-10.
 
 ## Not verified
 
-Completing every activity to its reward at every level (only Gingerbread's puzzle, Dressing Up level 1 and several Hide and Seek rounds were seen through); audio by ear; text appearance; controller; hover mode; any real phone or non-Chromium browser; comparison with the original on Windows.
+Not required by the testing scope (2026-12-20) and not done: completing every activity to its reward at every level (the Messy Room at levels 1 and 3, Gingerbread's puzzle, Dressing Up level 1 and several Hide and Seek rounds were seen through); audio by ear; text appearance; controller; hover mode; a real phone; the macOS apps on a Mac; comparison with the original on Windows.
 
 ## Known gaps in the host
 
@@ -39,8 +40,11 @@ Completing every activity to its reward at every level (only Gingerbread's puzzl
 - Fonts are browser approximations.
 - Edit/list/combo controls in dialogs are not shown.
 
+## Open
+
+- **No skip for spoken lines** (shared port rule: E, Square/X or a tap skips a line). The title has no skip key and its activities take no input while a line plays. A skip has to end the line inside the recompiled player (`docs/functional-parity.md`, Differences found).
+
 ## Next actions
 
-1. Listen to the audio; compare timing and look with the original under Windows 95 (86Box or the Win98 VM).
-2. Play each activity to its end by hand at each level.
-3. If wanted after all: measure with `tools/browser-check.mjs --throttle 8` and `window.__perf`.
+1. Decide on the skip for spoken lines (above).
+2. If wanted: listen to the audio and compare timing and look with the original under Windows 95 (86Box or the Win98 VM).

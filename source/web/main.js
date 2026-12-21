@@ -2,7 +2,9 @@
 // submits, and feeds pointer, keyboard, touch and controller input into the shared input ring.
 // No game logic runs here. See docs/LLM_GUIDE.md.
 
-const CTRL = { WAKE: 0, IN_WRITE: 1, IN_READ: 2, PAUSED: 3, FRAME: 4, STOP: 5, ANSWER: 6, PALETTE: 7, DIRTY: 8 };
+import { fetchOk, useSharedGate, onWaiting, onGiveUp } from './net.js';
+
+const CTRL = { WAKE: 0, IN_WRITE: 1, IN_READ: 2, PAUSED: 3, FRAME: 4, STOP: 5, ANSWER: 6, PALETTE: 7, DIRTY: 8, RESUME: 9, RETRY: 10 };
 const RING = 256, REC = 6;
 const SW = 640, SH = 480;
 const $ = (id) => document.getElementById(id);
@@ -11,7 +13,10 @@ const stage = $('stage');
 const bar = $('bar');
 const statusEl = $('status');
 const params = new URLSearchParams(location.search);
-const baseUrl = new URL('.', location.href).href;
+// The page (index.html) and the shared data live at the site base; code and Wasm live in a
+// versioned folder (v/<build>/), so a tab left open across an update keeps its own files.
+const siteBase = new URL('.', location.href).href;
+const runtimeBase = new URL('../../', import.meta.url).href;
 
 // --- settings -------------------------------------------------------------------------
 const DEFAULTS = { res: 'auto', scale: 100, smooth: 'pixel', volume: 100, mute: false, hover: false, pad: 100 };
@@ -25,7 +30,7 @@ const saveUi = () => saveJson(LS.ui, ui);
 
 // --- shared state with the game thread ------------------------------------------------
 let ctrl = null, ring = null, pixels = null, palette = null, worker = null;
-let running = false, paused = false, userPaused = false;
+let running = false, paused = false;
 const isolated = typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIsolated;
 
 function pushInput(type, a = 0, b = 0, c = 0, d = 0) {
@@ -76,7 +81,8 @@ function layout() {
   sceneCss = { x: scene.x * cw / bw, y: scene.y * ch / bh, w: w * cw / bw, h: h * ch / bh };
   // the toolbar sits on the letterbox bars when there is room, else it floats small in a corner
   const side = sceneCss.x, below = ch - (sceneCss.y + sceneCss.h);
-  bar.dataset.mode = side >= 46 ? 'side' : below >= 46 ? 'bottom' : 'float';
+  // 56 CSS px: 44 px touch-size buttons plus padding
+  bar.dataset.mode = side >= 56 ? 'side' : below >= 56 ? 'bottom' : 'float';
   $('res').textContent = `${bw}×${bh} · scene ${w}×${h}`;
   $('s-info').textContent = `Canvas ${bw}×${bh} px, scene ${w}×${h} px (authored 640×480), device pixel ratio ${dpr}, render scale ${ui.scale}%.`;
   needRedraw = true;
@@ -224,7 +230,6 @@ function pollGamepad(t) {
     if (now !== !!pad.buttons[k]) { pad.buttons[k] = now; if (now) down(); else up(); }
   };
   edge(0, () => { ensureAudio(); if (!pad.active) { pad.active = true; pad.fx = pointerPos.x; pad.fy = pointerPos.y; placeVirtualCursor(); } pushInput(1, pointerPos.x, pointerPos.y); pushInput(2, pointerPos.x, pointerPos.y, 0); }, () => pushInput(3, pointerPos.x, pointerPos.y, 0));
-  edge(1, () => pushInput(4, 0x20, 0x20), () => pushInput(5, 0x20));        // B: Space, the title's own skip key
   edge(9, () => toggleSettings(), () => {});
 }
 
@@ -291,7 +296,7 @@ function onAudio(msg) {
   if (msg.op === 'submit') audioStats.submits++;
   if (msg.op === 'reset') audioStats.resets++;
   if (!actx) return;
-  if (msg.op === 'open') devices.set(msg.h, { fmt: msg.fmt, next: 0, sources: new Set() });
+  if (msg.op === 'open') devices.set(msg.h, { fmt: msg.fmt, next: 0, sources: new Set(), held: [], heldEnd: 0 });
   else if (msg.op === 'close') devices.delete(msg.h);
   else if (msg.op === 'volume') deviceGain.gain.value = (msg.l + msg.r) / 2;
   else if (msg.op === 'reset') {
@@ -300,6 +305,7 @@ function onAudio(msg) {
     for (const s of d.sources) { try { s.onended = null; s.stop(); } catch (e) { /* not started */ } }
     d.sources.clear();
     d.next = 0;
+    d.held = []; d.heldEnd = 0;
   } else if (msg.op === 'submit') {
     const d = devices.get(msg.h);
     if (!d) return;
@@ -314,16 +320,53 @@ function onAudio(msg) {
       if (fmt.bits === 8) for (let k = 0; k < frames; k++) out[k] = (bytes[k * fmt.align + c] - 128) / 128;
       else for (let k = 0; k < frames; k++) out[k] = dv.getInt16(k * fmt.align + c * 2, true) / 32768;
     }
-    const s = actx.createBufferSource();
-    s.buffer = buf;
-    s.connect(deviceGain);
+    audioStats.seconds += frames / fmt.rate;
+    if (paused) {
+      // written just before the game thread stopped: keep it for the resume
+      d.held.push({ buf, delay: d.heldEnd, offset: 0 });
+      d.heldEnd += buf.duration;
+      return;
+    }
     // back-to-back with the previous buffer of this device, as waveOut queues them
     const when = Math.max(actx.currentTime + 0.02, d.next);
-    d.next = when + frames / fmt.rate;
-    audioStats.seconds += frames / fmt.rate;
-    s.start(when);
-    d.sources.add(s);
-    s.onended = () => d.sources.delete(s);
+    playBuffer(d, buf, when, 0);
+  }
+}
+function playBuffer(d, buf, when, offset) {
+  const s = actx.createBufferSource();
+  s.buffer = buf;
+  s.connect(deviceGain);
+  s.start(when, offset);
+  s.when = when - offset;            // where the buffer's first sample is (or would have been)
+  d.next = Math.max(d.next, when + buf.duration - offset);
+  d.sources.add(s);
+  s.onended = () => d.sources.delete(s);
+}
+// Pausing stops the queued sound and keeps what was not heard yet; resuming plays it on from
+// there. (Suspending the AudioContext instead left WebKit's audio clock stopped after resume.)
+function holdAudio() {
+  const t = actx.currentTime;
+  for (const d of devices.values()) {
+    const list = [...d.sources].sort((a, b) => a.when - b.when);
+    d.held = []; d.heldEnd = 0;
+    for (const s of list) {
+      const offset = Math.max(0, t - s.when);
+      if (offset < s.buffer.duration) {
+        const delay = Math.max(0, s.when - t);
+        d.held.push({ buf: s.buffer, delay, offset });
+        d.heldEnd = Math.max(d.heldEnd, delay + s.buffer.duration - offset);
+      }
+      try { s.onended = null; s.stop(); } catch (e) { /* not started */ }
+    }
+    d.sources.clear();
+    d.next = 0;
+  }
+}
+function releaseAudio() {
+  const t = actx.currentTime + 0.02;
+  for (const d of devices.values()) {
+    for (const h of d.held) playBuffer(d, h.buf, t + h.delay, h.offset);
+    d.held = []; d.heldEnd = 0;
   }
 }
 
@@ -334,11 +377,12 @@ function setPaused(p) {
   if (p) { pushInput(6); activePointer = null; }
   Atomics.store(ctrl, CTRL.PAUSED, p ? 1 : 0);
   Atomics.notify(ctrl, CTRL.PAUSED);
-  if (actx) { if (p) actx.suspend(); else actx.resume(); }
-  $('paused').hidden = !(p && userPaused);
+  if (actx) { if (p) holdAudio(); else releaseAudio(); }
 }
-document.addEventListener('visibilitychange', () => { if (!userPaused) setPaused(document.hidden); });
-$('resume').addEventListener('click', () => { userPaused = false; setPaused(false); });
+// The game (picture, sound and its clock) stands still while the tab is hidden and while the
+// settings or help panel is open; closing them continues where it stopped.
+const updatePause = () => setPaused(document.hidden || !$('settings').hidden || !$('help').hidden);
+document.addEventListener('visibilitychange', updatePause);
 
 const MB_BUTTONS = [[['OK', 1]], [['OK', 1], ['Cancel', 2]], [['Abort', 3], ['Retry', 4], ['Ignore', 5]], [['Yes', 6], ['No', 7], ['Cancel', 2]], [['Yes', 6], ['No', 7]], [['Retry', 4], ['Cancel', 2]]];
 function messageBox(msg) {
@@ -410,8 +454,10 @@ function onWorkerMessage(e) {
       applyCursor();
       break;
     case 'status': statusEl.textContent = msg.s; break;
+    case 'net-wait': showNetWait(msg.ms); break;
+    case 'net-failed': showNetFailed(msg.url, msg.status, (retry) => { Atomics.store(ctrl, CTRL.RETRY, retry ? 1 : 2); Atomics.notify(ctrl, CTRL.RETRY); }); break;
     case 'log': if (params.has('log')) console.log('[game]', msg.s); gameLog.push(msg.s); if (gameLog.length > 400) gameLog.shift(); break;
-    case 'running': running = true; $('start').hidden = true; canvas.focus({ preventScroll: true }); layout(); break;
+    case 'running': running = true; $('start').hidden = true; canvas.focus({ preventScroll: true }); layout(); updatePause(); break;
     case 'settings': saveJson(LS.store, msg.entries); break;
     case 'persist': try { if (msg.data) localStorage.setItem(LS.file + msg.path, b64(msg.data)); else localStorage.removeItem(LS.file + msg.path); } catch (err) { console.warn('could not save', msg.path, err); } break;
     case 'messagebox': messageBox(msg); break;
@@ -442,6 +488,33 @@ function onWorkerMessage(e) {
 }
 const gameLog = [];
 
+// --- waiting for the web server (HTTP 429/503) --------------------------------------------
+let netWaitTimer = 0;
+function showNetWait(ms) {
+  const el = $('netwait');
+  el.textContent = `Waiting for the server… (${Math.ceil(ms / 1000)} s)`;
+  el.hidden = false;
+  clearTimeout(netWaitTimer);
+  netWaitTimer = setTimeout(() => { el.hidden = true; }, ms + 1500);
+}
+function showNetFailed(url, status, answer) {
+  $('netwait').hidden = true;
+  $('dlg-title').textContent = 'The server is not answering';
+  $('dlg-text').textContent = `${url.replace(siteBase, '')} could not be loaded (${status ? 'HTTP ' + status : 'no connection'}). Your game is kept; try again in a moment.`;
+  const row = $('dlg-buttons');
+  row.textContent = '';
+  for (const [label, retry] of [['Try again', true], ['Stop', false]]) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    if (retry) b.className = 'primary';
+    b.addEventListener('click', () => { $('dialog').hidden = true; answer(retry); });
+    row.appendChild(b);
+  }
+  $('dialog').hidden = false;
+}
+onWaiting((ms) => showNetWait(ms));
+onGiveUp((url, status) => new Promise((resolve) => showNetFailed(url, status, resolve)));
+
 async function startGame() {
   $('play').disabled = true;
   ensureAudio();
@@ -451,11 +524,33 @@ async function startGame() {
   pixels = new Uint8Array(new SharedArrayBuffer(SW * SH));
   palette = new Uint32Array(new SharedArrayBuffer(256 * 4));
   lastFrame = -1;
-  const manifest = await (await fetch(baseUrl + 'game/files.json')).json();
-  worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+  const epoch = Date.now();
+  useSharedGate(ctrl, epoch);
+  let manifest;
+  try {
+    manifest = JSON.parse(new TextDecoder().decode(await fetchOk(runtimeBase + 'game/files.json')));
+  } catch (e) {
+    statusEl.textContent = 'Could not load the game: ' + e.message;
+    $('play').disabled = false;
+    return;
+  }
+  // The release build bundles the worker into one file and loads it through the download gate,
+  // so a refused request cannot stop the start (tools/build.mjs). The checkout loads modules.
+  const workerUrl = new URL('./worker.js', import.meta.url).href;
+  if (typeof __MAISY_BUNDLED__ !== 'undefined') {
+    let code;
+    try {
+      code = await fetchOk(workerUrl);
+    } catch (e) {
+      statusEl.textContent = 'Could not load the game: ' + e.message;
+      $('play').disabled = false;
+      return;
+    }
+    worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), { type: 'module' });
+  } else worker = new Worker(workerUrl, { type: 'module' });
   worker.onmessage = onWorkerMessage;
   worker.onerror = (e) => { statusEl.textContent = 'Worker error: ' + (e.message || e); $('play').disabled = false; };
-  worker.postMessage({ t: 'start', ctrl: ctrl.buffer, ring: ring.buffer, pixels: pixels.buffer, palette: palette.buffer, baseUrl, manifest, settings: loadJson(LS.store, []), saved: savedFiles(), debug: params.has('debug') });
+  worker.postMessage({ t: 'start', ctrl: ctrl.buffer, ring: ring.buffer, pixels: pixels.buffer, palette: palette.buffer, siteBase, runtimeBase, epoch, manifest, settings: loadJson(LS.store, []), saved: savedFiles(), debug: params.has('debug') });
 }
 
 // --- toolbar and panels -----------------------------------------------------------------
@@ -463,13 +558,15 @@ function toggleSettings(force) {
   const el = $('settings');
   el.hidden = force === undefined ? !el.hidden : !force;
   if (!el.hidden) $('help').hidden = true;
+  updatePause();
 }
 async function showHelp() {
   $('settings').hidden = true;
   if (!$('help-text').textContent) {
-    try { $('help-text').textContent = await (await fetch(baseUrl + 'game/help.txt')).text(); } catch (e) { $('help-text').textContent = 'Help text is not available.'; }
+    try { $('help-text').textContent = new TextDecoder().decode(await fetchOk(runtimeBase + 'game/help.txt')); } catch (e) { $('help-text').textContent = 'Help text is not available.'; }
   }
   $('help').hidden = false;
+  updatePause();
 }
 function syncControls() {
   $('s-res').value = ui.res; $('s-scale').value = ui.scale; $('o-scale').textContent = ui.scale + '%';
@@ -486,7 +583,7 @@ $('s-hover').addEventListener('change', (e) => { ui.hover = e.target.checked; sa
 $('s-pad').addEventListener('input', (e) => { ui.pad = Number(e.target.value); $('o-pad').textContent = ui.pad + '%'; saveUi(); });
 $('s-close').addEventListener('click', () => toggleSettings(false));
 $('s-help').addEventListener('click', showHelp);
-$('help-close').addEventListener('click', () => { $('help').hidden = true; });
+$('help-close').addEventListener('click', () => { $('help').hidden = true; updatePause(); });
 $('s-reset').addEventListener('click', () => {
   try { for (const key of Object.keys(localStorage)) if (key.startsWith(LS.file) || key === LS.store) localStorage.removeItem(key); } catch (e) { /* no storage */ }
   $('s-reset').textContent = 'Erased (takes effect at next start)';
@@ -512,7 +609,11 @@ window.addEventListener('beforeunload', () => { if (worker) worker.terminate(); 
 
 // measurement hook for tools/measure.mjs: presentation-loop frame times over a window
 window.__perf = { start() { perf.samples = []; perf.recording = true; }, stop() { perf.recording = false; return perf.samples.slice(); }, info: () => ({ canvas: [canvas.width, canvas.height], scene, dpr: window.devicePixelRatio, ui: { ...ui } }) };
-window.__game = { pushInput, log: gameLog, state: () => ({ running, paused, frame: ctrl ? Atomics.load(ctrl, CTRL.FRAME) : 0, audio: { ...audioStats, context: actx ? actx.state : 'none', time: actx ? actx.currentTime : 0 } }) };
+window.__game = { pushInput, log: gameLog,
+  // test hook: the 640x480 stage as palette indices plus the palette (tools/check-playthrough.mjs)
+  snapshot: () => (pixels ? { w: SW, h: SH, pixels: Array.from(pixels), palette: Array.from(palette) } : null),
+  pixel: (x, y) => { if (!pixels) return null; const c = palette[pixels[y * SW + x]]; return [(c >> 16) & 255, (c >> 8) & 255, c & 255]; },
+  state: () => ({ running, paused, frame: ctrl ? Atomics.load(ctrl, CTRL.FRAME) : 0, audio: { ...audioStats, context: actx ? actx.state : 'none', time: actx ? actx.currentTime : 0, queued: [...devices.values()].reduce((n, d) => n + d.sources.size, 0), held: [...devices.values()].reduce((n, d) => n + d.held.length, 0) } }) };
 
 syncControls();
 layout();
@@ -531,7 +632,7 @@ requestAnimationFrame(tick);
   }
   try {
     statusEl.textContent = 'Preparing…';
-    const reg = await navigator.serviceWorker.register(baseUrl + 'coi-sw.js', { scope: baseUrl });
+    const reg = await navigator.serviceWorker.register(siteBase + 'coi-sw.js', { scope: siteBase });
     await navigator.serviceWorker.ready;
     if (!sessionStorage.getItem('maisy.coi-reload')) {
       sessionStorage.setItem('maisy.coi-reload', '1');

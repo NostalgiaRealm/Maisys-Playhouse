@@ -20,7 +20,7 @@ No comparison against the original running on Windows was made anywhere.
 | Mouse: move, press, release, double-click, capture, cursor shapes | yes | clicks, click-and-stick and drags exercised in every activity; double-click and cursor shapes unverified |
 | Keyboard: key down/up, characters, accelerators | yes | unverified |
 | Touch: tap, drag, cancel, hover mode | yes | taps verified in mobile emulation; drag and hover mode unverified |
-| Controller: virtual pointer (stick/d-pad, A = click, B = Space) | yes | unverified |
+| Controller: virtual pointer (stick/d-pad, A = click, Start = settings) | yes | unverified |
 | Save data (`MAISY1.SAV`) persisted in browser storage | yes | written at quit and restored on the next start (level 3 kept), headless; browser storage round trip unverified |
 | Printing (Gingerbread, Coloring) through the browser print dialog | yes (default-printer `PrintDlgA`, page DC, orientation) | a page was produced from both activities; reaching a real printer unverified |
 | Quit: credits, then the player exits; the page offers "Play again" | yes | exit verified headless; the page's "Play again" unverified |

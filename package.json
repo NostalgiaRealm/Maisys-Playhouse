@@ -1,15 +1,31 @@
 {
   "name": "maisys-playhouse-web",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Browser port of Maisy's Playhouse (1999): the original mTropolis player and plug-ins recompiled from x86 to WebAssembly.",
   "scripts": {
-    "recompile": "$HOME/.local/share/reverse-engineering/python-analysis/bin/python tools/recomp/build.py --out public/game",
+    "recompile": "${MAISY_PYTHON:-python3} tools/recomp/build.py --out public/game",
+    "recompile:local": "$HOME/.local/share/reverse-engineering/python-analysis/bin/python tools/recomp/build.py --out public/game",
     "headless": "node tools/run-headless.mjs",
     "serve": "node tools/serve.mjs",
     "restore-data": "node tools/large-files.mjs restore",
     "build": "node tools/build.mjs --link",
-    "postinstall": "node tools/large-files.mjs restore"
+    "export": "node tools/build.mjs --out dist",
+    "postinstall": "node tools/large-files.mjs restore",
+    "desktop": "node tools/build.mjs && electron .",
+    "desktop:prepare": "node tools/build.mjs && node tools/prepare-desktop-icons.mjs --check",
+    "desktop:linux": "npm run desktop:prepare && electron-builder --linux --x64 --publish never",
+    "desktop:win": "npm run desktop:prepare && electron-builder --win --x64 --publish never",
+    "desktop:mac": "npm run desktop:prepare && electron-builder --mac --publish never && node tools/zip-mac.mjs"
+  },
+  "main": "electron/main.mjs",
+  "author": "NostalgiaRealm",
+  "homepage": "https://games.nostalgiarealm.com/maisysplayhouse/",
+  "devDependencies": {
+    "electron": "44.9.2",
+    "electron-builder": "26.15.3",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.2"
   }
 }

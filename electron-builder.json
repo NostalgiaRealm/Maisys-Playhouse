@@ -1,0 +1,70 @@
+{
+  "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
+  "appId": "com.nostalgiarealm.maisysplayhouse.port",
+  "productName": "Maisy's Playhouse",
+  "directories": {
+    "output": "release",
+    "buildResources": "desktop"
+  },
+  "artifactName": "Maisys-Playhouse-${version}-${os}-${arch}.${ext}",
+  "asar": true,
+  "npmRebuild": false,
+  "afterPack": "tools/verify-desktop-package.mjs",
+  "files": [
+    "electron/**/*",
+    "desktop/icons/icon.png",
+    "package.json",
+    "!node_modules/**"
+  ],
+  "extraResources": [
+    {
+      "from": "dist",
+      "to": "game",
+      "filter": [
+        "**/*"
+      ]
+    }
+  ],
+  "linux": {
+    "executableName": "maisysplayhouse",
+    "target": [
+      "AppImage",
+      "tar.gz"
+    ],
+    "icon": "desktop/icons/icon.png",
+    "category": "Game",
+    "desktop": {
+      "entry": {
+        "Categories": "Game;KidsGame;Education;"
+      }
+    }
+  },
+  "win": {
+    "target": [
+      "nsis",
+      "zip"
+    ],
+    "icon": "desktop/icons/icon.png",
+    "executableName": "MaisysPlayhouse"
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "perMachine": false
+  },
+  "mac": {
+    "target": [
+      {
+        "target": "dir",
+        "arch": [
+          "x64",
+          "arm64"
+        ]
+      }
+    ],
+    "icon": "desktop/icons/icon.png",
+    "category": "public.app-category.kids-games",
+    "identity": null,
+    "notarize": false
+  }
+}

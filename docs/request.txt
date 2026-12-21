@@ -208,3 +208,9 @@ Implement the full game, but limit gameplay verification and optimization to **o
     Do not mistake the restricted verification scope for permission to omit game content. Do not invoke a final critic or separate reviewer.
 
 Begin with the saved feasibility findings and complete the full game decompilation in `original-game-decompiled/`. Only then establish the interactive recompilation proof using the A2 reference and continue through implementation and focused optimization without pausing between milestones.
+
+Archive reusable game tools
+
+Save the runnable source of every useful game-specific script you write, adapt or use. Store it in “/mnt/Storage/Cloud/YouTube/Games/Maisy's Playhouse (1999, PC)/Tools/”. Include unpackers, music readers and extractors, decoders, converters, editors and repackers, even if you only needed them once. Include required local modules and format tables. Work on copies and preserve the original media. Add a README with the tested edition and format, dependencies, a copyable command and expected output. Run that example from the archived copy on a sample. For music extraction, confirm the expected track plays. Record the path in AGENTS.md and the result in the handoff.
+
+Check existing tools first. Keep one archive copy across language editions and point the others to it. Keep general-purpose programs and cross-game tools such as PowerISO once under /mnt/Storage/Cloud/Programs/. Record their path, version and usage in the Tools/ README. Save any game-specific wrapper in this game’s Tools/ folder. Reuse identical files and keep shared binaries out of individual game archives.

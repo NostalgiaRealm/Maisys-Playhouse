@@ -12,6 +12,7 @@
   <div id="stage">
     <canvas id="screen" width="640" height="480" tabindex="0" aria-label="Maisy's Playhouse"></canvas>
     <div id="vcursor" hidden></div>
+    <div id="netwait" class="toast" role="status" hidden></div>
     <div id="start" class="overlay">
       <div class="card">
         <h1>Maisy's Playhouse</h1>
@@ -27,7 +28,6 @@
         <div id="dlg-buttons" class="row"></div>
       </div>
     </div>
-    <div id="paused" class="overlay" hidden><div class="card"><h2>Paused</h2><button id="resume" class="primary">Continue</button></div></div>
   </div>
   <div id="bar" role="toolbar" aria-label="Controls">
     <button id="b-hover" title="Touch: point without clicking (hover)" aria-pressed="false">☝</button>

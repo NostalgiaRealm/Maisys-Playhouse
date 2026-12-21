@@ -3,6 +3,7 @@
 // Uses the same host code as the browser worker. For development and smoke checks only.
 //
 //   node tools/run-headless.mjs [--seconds N] [--shots t1,t2,...] [--script file.json] [--trace api,msg,win,files,blt,audio,palette]
+//     --clicks "t,x,y;..."  --drags "t,x1,y1,x2,y2;..."  --moves "t,x,y;..."
 //     --script: [{"t": ms, "type": "move|down|up|keydown|keyup", "x":..,"y":..,"vk":..}, ...]
 //     --out dir: where screenshots (PNG) and audio.wav go (default tools/out)
 import fs from 'node:fs';
@@ -24,6 +25,14 @@ const trace = new Set(String(opt('trace', '')).split(',').filter(Boolean));
 const script = opt('script', null) ? JSON.parse(fs.readFileSync(opt('script'), 'utf8')) : [];
 const clicks = String(opt('clicks', '')).split(';').filter(Boolean).map((s) => s.split(',').map(Number));   // t,x,y
 for (const [t, x, y] of clicks) script.push({ t: t - 60, type: 'move', x, y }, { t, type: 'down', x, y, button: 0 }, { t: t + 90, type: 'up', x, y, button: 0 });
+// --drags "t,x1,y1,x2,y2;...": press at (x1,y1), move in 12 steps over 600 ms, release at (x2,y2)
+for (const [t, x1, y1, x2, y2] of String(opt('drags', '')).split(';').filter(Boolean).map((q) => q.split(',').map(Number))) {
+  script.push({ t: t - 60, type: 'move', x: x1, y: y1 }, { t, type: 'down', x: x1, y: y1, button: 0 });
+  for (let k = 1; k <= 12; k++) script.push({ t: t + k * 50, type: 'move', x: Math.round(x1 + (x2 - x1) * k / 12), y: Math.round(y1 + (y2 - y1) * k / 12) });
+  script.push({ t: t + 700, type: 'up', x: x2, y: y2, button: 0 });
+}
+// --moves "t,x,y;...": pointer moves only (click-and-stick items follow the pointer)
+for (const [t, x, y] of String(opt('moves', '')).split(';').filter(Boolean).map((q) => q.split(',').map(Number))) script.push({ t, type: 'move', x, y });
 // --monkey start,end,interval[,seed[,drag]]: pseudo-random clicks (and drags) inside the scene, away from the
 // House/Easel and Panda buttons in the top corners, to exercise an activity's interaction code.
 const monkey = String(opt('monkey', '')).split(',').filter(Boolean).map(Number);

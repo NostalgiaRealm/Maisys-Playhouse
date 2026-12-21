@@ -4,12 +4,14 @@
 // buffer, plays submitted sound and feeds input into a shared ring.
 import { createGame } from '../host/runtime.js';
 import { RangeReader } from '../host/vfs.js';
+import { fetchOk, syncRange, useSharedGate, onWaiting, onGiveUp } from './net.js';
+import { inflateSync } from 'fflate';
 
-const CTRL = { WAKE: 0, IN_WRITE: 1, IN_READ: 2, PAUSED: 3, FRAME: 4, STOP: 5, ANSWER: 6, PALETTE: 7, DIRTY: 8 };
+const CTRL = { WAKE: 0, IN_WRITE: 1, IN_READ: 2, PAUSED: 3, FRAME: 4, STOP: 5, ANSWER: 6, PALETTE: 7, DIRTY: 8, RESUME: 9, RETRY: 10 };
 const RING = 256, REC = 6;
 let ctrl, ring, pixels, palette;
 let t0 = 0, pausedTotal = 0;
-let baseUrl = '';
+let siteBase = '', runtimeBase = '';
 const post = (msg, transfer) => self.postMessage(msg, transfer || []);
 const log = (s) => post({ t: 'log', s });
 
@@ -28,18 +30,6 @@ const waitWake = (ms) => {
   if (ms > 0) Atomics.wait(ctrl, CTRL.WAKE, v, ms);
   checkPause();
 };
-
-function fetchSync(url, start, len) {
-  const x = new XMLHttpRequest();
-  x.open('GET', url, false);
-  x.responseType = 'arraybuffer';
-  if (start !== undefined) x.setRequestHeader('Range', `bytes=${start}-${start + len - 1}`);
-  x.send();
-  if (x.status !== 200 && x.status !== 206) throw new Error(`fetch ${url}: HTTP ${x.status}`);
-  let buf = new Uint8Array(x.response);
-  if (start !== undefined && x.status === 200 && buf.length > len) buf = buf.subarray(start, start + len);   // server ignored Range
-  return buf;
-}
 
 // --- text: canvas fonts stand in for the Windows font mapper --------------------------
 const textCanvas = new OffscreenCanvas(8, 8);
@@ -88,28 +78,71 @@ async function start(init) {
   ring = new Int32Array(init.ring);
   pixels = new Uint8Array(init.pixels);
   palette = new Uint32Array(init.palette);
-  baseUrl = init.baseUrl;
+  siteBase = init.siteBase;
+  runtimeBase = init.runtimeBase;
+  useSharedGate(ctrl, init.epoch);
+  onWaiting((ms, url) => post({ t: 'net-wait', ms, url }));
+  // After the last attempt the game thread stays blocked on its read until the player chooses:
+  // retry (nothing is lost) or give up (the game stops with the reason).
+  onGiveUp((url, status) => {
+    const t = performance.now();
+    Atomics.store(ctrl, CTRL.RETRY, 0);
+    post({ t: 'net-failed', url, status });
+    while (!Atomics.load(ctrl, CTRL.RETRY)) Atomics.wait(ctrl, CTRL.RETRY, 0, 500);
+    if (t0) pausedTotal += performance.now() - t;
+    return Atomics.load(ctrl, CTRL.RETRY) === 1;
+  });
   const manifest = init.manifest;
   const settings = new Map(init.settings || []);
   post({ t: 'status', s: 'Loading the original player…' });
-  const [wasmBuf, meta, codeMap] = await Promise.all([
-    fetch(baseUrl + 'game/maisy.wasm').then((r) => { if (!r.ok) throw new Error('maisy.wasm: HTTP ' + r.status); return r; }),
-    fetch(baseUrl + 'game/maisy.meta.json').then((r) => r.json()),
-    fetch(baseUrl + 'game/maisy.codemap.bin').then((r) => r.arrayBuffer()),
+  const R = manifest.runtime;
+  const [wasmBytes, metaBytes, codeMapBytes] = await Promise.all([
+    fetchOk(runtimeBase + 'game/maisy.wasm', { expectSize: R['game/maisy.wasm'] }),
+    fetchOk(runtimeBase + 'game/maisy.meta.json', { expectSize: R['game/maisy.meta.json'] }),
+    fetchOk(runtimeBase + 'game/maisy.codemap.bin', { expectSize: R['game/maisy.codemap.bin'] }),
   ]);
-  const wasm = await WebAssembly.compileStreaming(wasmBuf).catch(async () => WebAssembly.compile(await (await fetch(baseUrl + 'game/maisy.wasm')).arrayBuffer()));
+  const wasm = await WebAssembly.compile(wasmBytes);
+  const meta = JSON.parse(new TextDecoder().decode(metaBytes));
+  const codeMap = codeMapBytes.buffer;
   post({ t: 'status', s: 'Loading the game data…' });
   const files = [];
   for (const f of manifest.files) {
     if (f.mode === 'whole') {
-      const data = new Uint8Array(await (await fetch(baseUrl + f.url)).arrayBuffer());
+      const data = f.pack
+        ? inflateSync(await fetchOk(siteBase + f.pack.url, { expectSize: f.pack.size }), { out: new Uint8Array(f.size) })
+        : await fetchOk(siteBase + f.url, { expectSize: f.size });
+      if (data.length !== f.size) throw new Error(`${f.pack.url}: unpacked to ${data.length} bytes, expected ${f.size}`);
       files.push({ path: f.path, data, readOnly: true });
     } else if (f.mode === 'range') {
-      files.push({ path: f.path, size: f.size, reader: new RangeReader(f.size, (off, len) => fetchSync(baseUrl + f.url, off, len), 1 << 18, 64) });
+      const fetchRange = f.pack ? packedRange(f) : (off, len) => syncRange(siteBase + f.url, off, len, f.size);
+      files.push({ path: f.path, size: f.size, reader: new RangeReader(f.size, fetchRange, f.pack ? f.pack.block : 1 << 18, 64) });
     } else {
       // listed only: the player enumerates and loads these by name; their code is in maisy.wasm
       files.push({ path: f.path, size: f.size, reader: { read() { throw new Error('placeholder file read: ' + f.path); } } });
     }
+  }
+  // data2.mxx packed in blocks (tools/build.mjs): one range request covers the packed bytes of the
+  // blocks asked for; each block is unpacked here (raw deflate), or used as-is where it was stored.
+  function packedRange(f) {
+    const P = f.pack, B = P.block, url = siteBase + P.url;
+    const bin = atob(P.offsets);
+    const ob = new Uint8Array(bin.length);
+    for (let k = 0; k < bin.length; k++) ob[k] = bin.charCodeAt(k);
+    const at = new Uint32Array(ob.buffer);
+    return (off, len) => {
+      const k0 = off / B, k1 = Math.ceil((off + len) / B);
+      if (!Number.isInteger(k0) || (len % B && off + len !== f.size)) throw new Error(`unaligned packed read ${off}+${len}`);
+      const c0 = at[k0];
+      const packed = syncRange(url, c0, at[k1] - c0, P.size);
+      const out = new Uint8Array(len);
+      for (let k = k0; k < k1; k++) {
+        const piece = packed.subarray(at[k] - c0, at[k + 1] - c0);
+        const dst = out.subarray((k - k0) * B, Math.min((k - k0 + 1) * B, len));
+        if (piece.length === dst.length) dst.set(piece);
+        else if (inflateSync(piece, { out: dst }).length !== dst.length) throw new Error(`${P.url}: block ${k} unpacked to the wrong size`);
+      }
+      return out;
+    };
   }
   for (const [path, b64] of init.saved || []) {
     const bin = atob(b64);

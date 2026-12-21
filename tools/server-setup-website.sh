@@ -58,8 +58,8 @@ snippet = '''    # Maisy's Playhouse (1999).
         add_header Cross-Origin-Opener-Policy same-origin always;
         add_header Cross-Origin-Embedder-Policy require-corp always;
         add_header Cross-Origin-Resource-Policy same-origin always;
-        # Text and the wasm shrink a lot. data2.mxx (application/octet-stream) stays out of this:
-        # the game reads it by byte ranges.
+        # Text and the wasm shrink a lot. The data files (application/octet-stream) stay out of this:
+        # they are packed at build time and the media file is read by byte ranges.
         gzip on;
         gzip_vary on;
         gzip_comp_level 5;

@@ -40,11 +40,10 @@ Not required by the testing scope (2026-12-20) and not done: completing every ac
 - Fonts are browser approximations.
 - Edit/list/combo controls in dialogs are not shown.
 
-## Open
+## Not planned
 
-- **No skip for spoken lines** (shared port rule: E, Square/X or a tap skips a line). The title has no skip key and its activities take no input while a line plays. A skip has to end the line inside the recompiled player (`docs/functional-parity.md`, Differences found).
+- **No skip for spoken lines** (shared port rule: E, Square/X or a tap skips a line). The title has no skip key and its activities take no input while a line plays, as authored. A skip would have to end the line inside the recompiled player (`docs/functional-parity.md`, Differences found). Rick decided on 2026-12-21 to leave it as authored.
 
 ## Next actions
 
-1. Decide on the skip for spoken lines (above).
-2. If wanted: listen to the audio and compare timing and look with the original under Windows 95 (86Box or the Win98 VM).
+1. If wanted: listen to the audio and compare timing and look with the original under Windows 95 (86Box or the Win98 VM).

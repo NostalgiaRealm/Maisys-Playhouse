@@ -57,19 +57,21 @@ const exhausted = () => rounds >= ROUNDS;
 
 /** fetch that only returns a good, complete answer. expectSize: the file's length, when known. */
 export async function fetchOk(url, { expectSize } = {}) {
-  for (;;) {
+  for (let again = false; ; again = true) {
     for (let left = resumeAt() - Date.now(); left > 0; left = resumeAt() - Date.now()) await new Promise((r) => setTimeout(r, left));
     const at = Date.now();
     stats.requests++;
     let r;
     try {
-      r = await fetch(url);
+      // again: past the browser's cache, which may have kept a body that ended early
+      r = await fetch(url, again ? { cache: 'reload' } : {});
     } catch (e) {
       r = { ok: false, status: 0, headers: new Headers() };
     }
     if (r.ok && r.status === 200) {
-      const body = new Uint8Array(await r.arrayBuffer());
-      if (expectSize === undefined || body.length === expectSize) {
+      let body = null;
+      try { body = new Uint8Array(await r.arrayBuffer()); } catch (e) { if (!(e instanceof TypeError)) throw e; }   // the connection broke
+      if (body && (expectSize === undefined || body.length === expectSize)) {
         rounds = 0;
         stats.bytes += body.length;
         return body;
@@ -85,6 +87,12 @@ export async function fetchOk(url, { expectSize } = {}) {
 }
 
 /**
+ * The address for asking again after a short answer: a synchronous request cannot pass the cache in every browser
+ * (WebKit and Firefox may hand back the short body they kept), another address does. Servers ignore the addition.
+ */
+const askAgain = (url) => `${url}${String(url).includes('?') ? '&' : '?'}retry=${Date.now().toString(36)}`;
+
+/**
  * A synchronous byte range for the game worker, which may block (the page stays responsive).
  * Accepts an exact 206 for the range, or a complete 200 of the whole file (a host without range
  * support, or one whose validators changed), from which the range is cut.
@@ -92,14 +100,14 @@ export async function fetchOk(url, { expectSize } = {}) {
 export function syncRange(url, start, len, size) {
   const cell = new Int32Array(new SharedArrayBuffer(4));
   const sleep = (ms) => { if (ms > 0) Atomics.wait(cell, 0, 0, ms); };
-  for (;;) {
+  for (let again = false; ; again = true) {
     for (let left = resumeAt() - Date.now(); left > 0; left = resumeAt() - Date.now()) sleep(left);
     const at = Date.now();
     stats.requests++;
     const x = new XMLHttpRequest();
     let status = 0;
     try {
-      x.open('GET', url, false);
+      x.open('GET', again ? askAgain(url) : url, false);
       x.responseType = 'arraybuffer';
       x.setRequestHeader('Range', `bytes=${start}-${start + len - 1}`);
       x.send();

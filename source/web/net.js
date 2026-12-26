@@ -55,8 +55,8 @@ const refusal = (url, status, retryAfter, at) => {
 };
 const exhausted = () => rounds >= ROUNDS;
 
-/** fetch that only returns a good, complete answer. expectSize: the file's length, when known. */
-export async function fetchOk(url, { expectSize } = {}) {
+/** fetch that only returns a good, complete answer. expectSize: the file's length, when known; whole(body): false when part is missing. */
+export async function fetchOk(url, { expectSize, whole = () => true } = {}) {
   for (let again = false; ; again = true) {
     for (let left = resumeAt() - Date.now(); left > 0; left = resumeAt() - Date.now()) await new Promise((r) => setTimeout(r, left));
     const at = Date.now();
@@ -71,7 +71,8 @@ export async function fetchOk(url, { expectSize } = {}) {
     if (r.ok && r.status === 200) {
       let body = null;
       try { body = new Uint8Array(await r.arrayBuffer()); } catch (e) { if (!(e instanceof TypeError)) throw e; }   // the connection broke
-      if (body && (expectSize === undefined || body.length === expectSize)) {
+      const announced = r.headers.get('Content-Encoding') ? 0 : Number(r.headers.get('Content-Length'));
+      if (body && (expectSize === undefined ? body.length >= announced : body.length === expectSize) && whole(body)) {
         rounds = 0;
         stats.bytes += body.length;
         return body;

@@ -528,7 +528,8 @@ async function startGame() {
   useSharedGate(ctrl, epoch);
   let manifest;
   try {
-    manifest = JSON.parse(new TextDecoder().decode(await fetchOk(runtimeBase + 'game/files.json')));
+    // a list that ends early does not parse: asked again
+    await fetchOk(runtimeBase + 'game/files.json', { whole: (b) => { try { manifest = JSON.parse(new TextDecoder().decode(b)); return true; } catch { return false; } } });
   } catch (e) {
     statusEl.textContent = 'Could not load the game: ' + e.message;
     $('play').disabled = false;

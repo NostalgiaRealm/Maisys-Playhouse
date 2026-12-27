@@ -5,7 +5,7 @@
 The original Windows program of the 1999 CD-ROM, recompiled from x86 machine code to WebAssembly, running the original game data unmodified.
 
 - Runtime approach: **static x86-to-Wasm recompilation of the original mTropolis 2.0 player `Maisy.exe` and its six plug-ins** (`docs/recompiler.md`). No interpreter fallback, no hand-made activities.
-- Status: released as 1.0.0 for the browser, Windows, Linux and macOS. Earlier runs played every activity, level and room with scripted random input without a stop and exercised printing, saving, dialogs and exceptions (`docs/validation.md`, `docs/feature-parity.md`).
+- Status: released as 1.0.1 for the browser, Windows, Linux and macOS. Earlier runs played every activity, level and room with scripted random input without a stop and exercised printing, saving, dialogs and exceptions (`docs/validation.md`, `docs/feature-parity.md`).
 - Source: <https://github.com/NostalgiaRealm/Maisys-Playhouse> and <https://gitlab.com/Nostalgia_Realm/Maisys-Playhouse>. Live at <https://games.nostalgiarealm.com/maisysplayhouse/> (`docs/hosting.md`).
 
 ## Play
@@ -24,7 +24,7 @@ Everything the build needs is in the repository, including the original program,
 Prerequisites: git, Node.js 20+ (24 used) with npm, and Python 3.10+ with `capstone` 5.0.x.
 
 ```bash
-git clone --branch v1.0.0 https://github.com/NostalgiaRealm/Maisys-Playhouse.git
+git clone --branch v1.0.1 https://github.com/NostalgiaRealm/Maisys-Playhouse.git
 ```
 
 ```bash

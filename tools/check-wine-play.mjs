@@ -11,11 +11,14 @@ const require = createRequire(path.join(process.env.PLAYWRIGHT_DIR || path.resol
 const { chromium } = require('playwright');
 const [port, mode, png] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let browser;
-for (let i = 0; i < 60 && !browser; i++) { try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`); } catch { await sleep(1000); } }
-if (!browser) { console.log('wine-play: no CDP connection'); process.exit(1); }
-let page;
-for (let i = 0; i < 30 && !page; i++) { page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith('maisy://')); if (!page) await sleep(1000); }
+// a connection made while the app is still starting can miss the page for good: then connect again
+let browser, page;
+for (let i = 0; i < 60 && !page; i++) {
+  try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`); } catch { await sleep(1000); continue; }
+  page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith('maisy://'));
+  if (!page) { await browser.close(); await sleep(1000); }
+}
+if (!page) { console.log('wine-play: no game page over CDP'); process.exit(1); }
 await page.waitForFunction(() => !document.getElementById('play').disabled, null, { timeout: 90000 });
 const store = () => page.evaluate(() => ({ isolated: self.crossOriginIsolated, keys: Object.keys(localStorage).filter((k) => /SAV|ui/.test(k)) }));
 if (mode === 'verify') { console.log('wine-play verify:', JSON.stringify(await store())); await browser.close(); process.exit(0); }

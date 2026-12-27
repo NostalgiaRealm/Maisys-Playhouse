@@ -173,19 +173,21 @@ const pB = await page(ctxB);
 await startGame(pB);
 await toFoyer(pB);
 await shot(pB, 'B1-old-foyer');
-say('    open tab requests before switch:\n      ' + summarize(phaseRequests()));
+const oldRequests = phaseRequests();
+say('    open tab requests before switch:\n      ' + summarize(oldRequests));
 
 // ---------------------------------------------------------------- the switch
 say(`== switch: tools/deploy-website.sh to ${LIVE ? 'the live server' : 'the staging folder'}`);
 const dep = execFileSync('bash', [path.join(ROOT, 'tools/deploy-website.sh')], { encoding: 'utf8', env: LIVE ? { ...process.env, SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK || `/run/user/${process.getuid()}/ssh-agent.socket` } : { ...process.env, MAISY_DEPLOY_HOST: 'local', MAISY_DEPLOY_PATH: SITE, MAISY_DEPLOY_URL: '' } });
 fs.writeFileSync(path.join(OUT, 'deploy.log'), dep);
 const newBuild = /build ([0-9a-f]{12})/.exec(dep)[1];
-const OLDFILES = ['src/web/main.js', 'src/web/worker.js', 'game/files.json', 'game/maisy.wasm', 'data/data.mfx', 'data/data2.mxx'];
+// the old build's own files, as its page requested them (v/<build>/… and data/…)
+const OLDFILES = [...new Set(oldRequests.map((r) => r.path.replace(/\?.*/, '').replace(/^\/maisysplayhouse\//, '')))].filter(Boolean);
 const kept = LIVE
   ? (await Promise.all(OLDFILES.map(async (f) => ((await fetch(URL0 + f, { method: 'HEAD' })).ok ? f : null)))).filter(Boolean)
   : OLDFILES.filter((f) => fs.existsSync(path.join(SITE, f)));
 say('    deployed build', newBuild, '; kept for old tabs:', kept.join(', '));
-check(kept.includes('data/data2.mxx') && kept.includes('data/data.mfx') && kept.includes('src/web/worker.js'), 'switch: the old build\'s code and data files are kept for open tabs');
+check(OLDFILES.length > 5 && kept.length === OLDFILES.length, 'switch: the old build\'s code and data files are kept for open tabs');
 phase = 'new';
 
 // ---------------------------------------------------------------- open tab continues on the old code
